@@ -64,7 +64,7 @@ Now let's look at the three different events that can trigger this sequence — 
 
 ## Trigger 1: A Blocking System Call
 
-![2.6.jpg](images\2.6.jpg)
+![2.6.jpg](images/2.6.jpg)
 
 This is the `read()` example from Part 1: thread **C1** calls `read()`, but the I/O isn't ready yet. Since C1 can't make progress, it has no choice but to give up the CPU:
 
