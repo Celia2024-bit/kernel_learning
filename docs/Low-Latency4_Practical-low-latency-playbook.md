@@ -94,8 +94,6 @@ Huge pages are not a free lunch, and using them blindly can backfire depending o
 
 In practice, low-latency systems usually combine both rather than picking one exclusively: pin or reserve huge pages for **large, latency-critical hot regions** (such as pre-allocated buffers or ring buffers) while leaving small, fragmented, or non-critical allocations on **standard 4 KB pages**.
 
-
-
 ### 3.2 Avoiding False Sharing
 
 ![False sharing recap: two cores fighting over the same cache line](images/4.6.png)
@@ -110,9 +108,9 @@ You can't give every important task its own isolated core — there aren't enoug
 
 The three policies side by side:
 
-- **`SCHED_FIFO`** — no time slice limit; tasks at the same priority level run strictly in arrival order, to completion.
-- **`SCHED_RR`** — same idea, but with a fixed time slice; once it's used up, the task goes to the back of its priority queue.
-- **`SCHED_OTHER`** (the default, CFS) — no fixed priority levels at all; every task gets a share of the CPU weighted by its nice value (-20 to +19).
+- **`SCHED_FIFO`** — no time slice limit; tasks at the same priority level run strictly in arrival order, to completion.(for critical real-time tasks that must run until finished)
+- **`SCHED_RR`** — same idea, but with a fixed time slice; once it's used up, the task goes to the back of its priority queue.(when multiple real-time tasks need to share CPu time fairly )
+- **`SCHED_OTHER`** (the default, CFS) — no fixed priority levels at all; every task gets a share of the CPU weighted by its nice value (-20 to +19).(a smaller nice value means more CPU time) (for regular, general-purpose tasks)
 
 ### 3.4 One Detail on the Kernel Itself: PREEMPT_NONE
 
