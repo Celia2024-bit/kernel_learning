@@ -1,6 +1,6 @@
 # Low-Latency Engineering 5 : A Phase-by-Phase Implementation Checklist
 
-![5.0.png](images\5.0.png)
+![5.0.png](images/5.0.png)
 
 Post 4 organized the low-latency toolkit by *category*: CPU isolation, reducing context switches, and everything else that rounds out the setup. That's the right way to understand *why* each technique works. But when you actually sit down to implement all of this, a different question matters more: **when do I do this, and which file do I actually touch?**
 
