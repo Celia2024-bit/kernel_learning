@@ -678,6 +678,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="3.1 Huge Pages">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#drawbacks-of-huge-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Drawbacks of Huge Pages
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#huge-page-vs-small-page-4-kb" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Huge Page vs. Small Page (4 KB)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -1005,6 +1033,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="3.1 Huge Pages">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#drawbacks-of-huge-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Drawbacks of Huge Pages
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#huge-page-vs-small-page-4-kb" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Huge Page vs. Small Page (4 KB)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -1119,7 +1175,53 @@
 <h2 id="3-rounding-out-the-setup">3. Rounding Out the Setup<a class="headerlink" href="#3-rounding-out-the-setup" title="Permanent link">&para;</a></h2>
 <h3 id="31-huge-pages">3.1 Huge Pages<a class="headerlink" href="#31-huge-pages" title="Permanent link">&para;</a></h3>
 <p><img alt="Fewer TLB entries needed with huge pages vs. regular pages" src="../images/4.10.png" /></p>
-<p>Post 3 covered the four-level page table walk — the expensive path that kicks in on a TLB miss. The fix is right there in the diagram: with regular-sized pages, covering a given range of memory needs many virtual-to-physical mappings (V1 through V8 in the top half), so the TLB can only hold translations for a fraction of them before misses start happening. With <strong>huge pages</strong> (bottom half), the same amount of memory is covered by far fewer, much larger pages (Vh1 through Vh4) — so a much higher share of your working set fits in the TLB at once, and the expensive four-level walk gets triggered far less often.</p>
+<p>Post 3 covered the four-level page table walk — the expensive path that kicks in on a TLB miss. The fix is right there in the diagram: with regular-sized pages, covering a given range of memory needs many virtual-to-physical mappings (V1 through V8 in the top half), so the TLB can only hold translations for a fraction of them before misses start happening. With <strong>huge pages</strong> (bottom half), the same amount of memory is covered by far fewer, much larger pages (Vh1 through Vh4) — so a much higher share of your working set fits in the TLB at once, and the expensive four-level walk gets triggered far less often[cite: 1, 2].</p>
+<h4 id="drawbacks-of-huge-pages">Drawbacks of Huge Pages<a class="headerlink" href="#drawbacks-of-huge-pages" title="Permanent link">&para;</a></h4>
+<p>Huge pages are not a free lunch, and using them blindly can backfire depending on your workload and memory allocation patterns:</p>
+<ul>
+<li><strong>Internal fragmentation (wasted memory):</strong> A huge page (commonly 2 MB or 1 GB) is the minimum allocation unit for that mapping. If a task or memory region only actually uses a small fraction of a page — say a few tens or hundreds of kilobytes out of 2 MB — the rest of that page sits unused inside the allocation. Across many allocations or sparse mappings, this internal fragmentation can consume memory quickly without delivering proportional benefit.</li>
+<li><strong>Physical memory fragmentation and allocation pressure:</strong> Huge pages require larger, size-aligned contiguous physical memory blocks. As a system runs over time and physical memory becomes fragmented, allocating huge pages on demand can fail or force expensive memory compaction (<code>compaction</code>), introducing latency spikes rather than removing them.</li>
+<li><strong>Higher cost for page splitting, copy-on-write, and migration:</strong> Operations that act on a whole page — such as copy-on-write (COW), page migration across NUMA nodes, or splitting a huge page back into 4 KB pages — touch far more memory at once than small-page equivalents.</li>
+<li><strong>Reduced memory flexibility / rigidity:</strong> Statically reserved huge pages (<code>HugeTLB</code>) are set aside for huge-page use and generally cannot be dynamically reclaimed by normal 4 KB page allocations when your hot workload isn't using them. If you rely on Transparent Huge Pages (THP) instead to avoid static reservation, background defragmentation or unexpected page splits can add latency jitter.</li>
+</ul>
+<h4 id="huge-page-vs-small-page-4-kb">Huge Page vs. Small Page (4 KB)<a class="headerlink" href="#huge-page-vs-small-page-4-kb" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Dimension</th>
+<th style="text-align: left;">Huge Page (e.g., 2 MB / 1 GB)</th>
+<th style="text-align: left;">Small Page (4 KB)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>TLB reach &amp; misses</strong></td>
+<td style="text-align: left;">Covers much more memory per TLB entry; fewer TLB misses and page walks on large working sets</td>
+<td style="text-align: left;">Smaller coverage per TLB entry; higher TLB miss rate on large working sets</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Internal fragmentation</strong></td>
+<td style="text-align: left;">Higher when allocations are small or sparse relative to page size</td>
+<td style="text-align: left;">Low; fine-grained 4 KB granularity fits small/varied allocations tightly</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Contiguous physical memory</strong></td>
+<td style="text-align: left;">Requires larger contiguous physical blocks; more sensitive to fragmentation</td>
+<td style="text-align: left;">Easier to satisfy from fragmented or non-contiguous physical pages</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>COW / migration / split cost</strong></td>
+<td style="text-align: left;">Heavier per-page overhead when copying, migrating, or splitting</td>
+<td style="text-align: left;">Lighter per-page overhead for fine-grained changes</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Best fit</strong></td>
+<td style="text-align: left;">Large, predictable hot memory regions, big buffers, shared memory, low-latency data planes</td>
+<td style="text-align: left;">General-purpose workloads, small/dynamic allocations, diverse or short-lived mappings</td>
+</tr>
+</tbody>
+</table>
+<p>In practice, low-latency systems usually combine both rather than picking one exclusively: pin or reserve huge pages for <strong>large, latency-critical hot regions</strong> (such as pre-allocated buffers or ring buffers) while leaving small, fragmented, or non-critical allocations on <strong>standard 4 KB pages</strong>.</p>
 <h3 id="32-avoiding-false-sharing">3.2 Avoiding False Sharing<a class="headerlink" href="#32-avoiding-false-sharing" title="Permanent link">&para;</a></h3>
 <p><img alt="False sharing recap: two cores fighting over the same cache line" src="../images/4.6.png" /></p>
 <p>Covered in detail in an earlier post, but worth repeating here as part of the full toolkit: two logically unrelated variables that happen to share a 64-byte cache line will cause two different cores to repeatedly invalidate each other's cached copy — a completely avoidable cost, fixed by padding shared data structures so each hot variable gets its own cache line.</p>
