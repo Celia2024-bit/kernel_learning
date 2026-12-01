@@ -71,7 +71,30 @@ This ties straight back to Post 3: **pre-allocate memory up front**, so the mino
 
 ![Fewer TLB entries needed with huge pages vs. regular pages](images/4.10.png)
 
-Post 3 covered the four-level page table walk — the expensive path that kicks in on a TLB miss. The fix is right there in the diagram: with regular-sized pages, covering a given range of memory needs many virtual-to-physical mappings (V1 through V8 in the top half), so the TLB can only hold translations for a fraction of them before misses start happening. With **huge pages** (bottom half), the same amount of memory is covered by far fewer, much larger pages (Vh1 through Vh4) — so a much higher share of your working set fits in the TLB at once, and the expensive four-level walk gets triggered far less often.
+Post 3 covered the four-level page table walk — the expensive path that kicks in on a TLB miss. The fix is right there in the diagram: with regular-sized pages, covering a given range of memory needs many virtual-to-physical mappings (V1 through V8 in the top half), so the TLB can only hold translations for a fraction of them before misses start happening. With **huge pages** (bottom half), the same amount of memory is covered by far fewer, much larger pages (Vh1 through Vh4) — so a much higher share of your working set fits in the TLB at once, and the expensive four-level walk gets triggered far less often[cite: 1, 2].
+
+#### Drawbacks of Huge Pages
+
+Huge pages are not a free lunch, and using them blindly can backfire depending on your workload and memory allocation patterns:
+
+- **Internal fragmentation (wasted memory):** A huge page (commonly 2 MB or 1 GB) is the minimum allocation unit for that mapping. If a task or memory region only actually uses a small fraction of a page — say a few tens or hundreds of kilobytes out of 2 MB — the rest of that page sits unused inside the allocation. Across many allocations or sparse mappings, this internal fragmentation can consume memory quickly without delivering proportional benefit.
+- **Physical memory fragmentation and allocation pressure:** Huge pages require larger, size-aligned contiguous physical memory blocks. As a system runs over time and physical memory becomes fragmented, allocating huge pages on demand can fail or force expensive memory compaction (`compaction`), introducing latency spikes rather than removing them.
+- **Higher cost for page splitting, copy-on-write, and migration:** Operations that act on a whole page — such as copy-on-write (COW), page migration across NUMA nodes, or splitting a huge page back into 4 KB pages — touch far more memory at once than small-page equivalents.
+- **Reduced memory flexibility / rigidity:** Statically reserved huge pages (`HugeTLB`) are set aside for huge-page use and generally cannot be dynamically reclaimed by normal 4 KB page allocations when your hot workload isn't using them. If you rely on Transparent Huge Pages (THP) instead to avoid static reservation, background defragmentation or unexpected page splits can add latency jitter.
+
+#### Huge Page vs. Small Page (4 KB)
+
+| Dimension                        | Huge Page (e.g., 2 MB / 1 GB)                                                                | Small Page (4 KB)                                                                     |
+|:-------------------------------- |:-------------------------------------------------------------------------------------------- |:------------------------------------------------------------------------------------- |
+| **TLB reach & misses**           | Covers much more memory per TLB entry; fewer TLB misses and page walks on large working sets | Smaller coverage per TLB entry; higher TLB miss rate on large working sets            |
+| **Internal fragmentation**       | Higher when allocations are small or sparse relative to page size                            | Low; fine-grained 4 KB granularity fits small/varied allocations tightly              |
+| **Contiguous physical memory**   | Requires larger contiguous physical blocks; more sensitive to fragmentation                  | Easier to satisfy from fragmented or non-contiguous physical pages                    |
+| **COW / migration / split cost** | Heavier per-page overhead when copying, migrating, or splitting                              | Lighter per-page overhead for fine-grained changes                                    |
+| **Best fit**                     | Large, predictable hot memory regions, big buffers, shared memory, low-latency data planes   | General-purpose workloads, small/dynamic allocations, diverse or short-lived mappings |
+
+In practice, low-latency systems usually combine both rather than picking one exclusively: pin or reserve huge pages for **large, latency-critical hot regions** (such as pre-allocated buffers or ring buffers) while leaving small, fragmented, or non-critical allocations on **standard 4 KB pages**.
+
+
 
 ### 3.2 Avoiding False Sharing
 
@@ -104,5 +127,3 @@ Four posts, one continuous thread: **Post 1** gave the vocabulary (mode switch v
 None of these techniques are secret. What changes once you understand the *why* behind each one is that you stop treating them as a checklist to blindly apply, and start knowing exactly which lever to pull when a latency number doesn't look right.
 
 *This is post 4 of the series. Next up: the same toolkit, reorganized around a much more practical question — when do you actually implement each piece, and which file do you touch? From what gets baked into the OS image, to what's set via boot parameters, to what your application code does once at startup versus every cycle of its hot loop.*
-
-
